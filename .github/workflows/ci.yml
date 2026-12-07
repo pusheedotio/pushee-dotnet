@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to test (the release workflow passes the tag)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  core:
+    name: Pushee.Core (test and pack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - name: Test
+        run: dotnet test tests/Pushee.Core.Tests --configuration Release
+      - name: Pack
+        run: dotnet pack src/Pushee.Core/Pushee.Core.csproj --configuration Release --output out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nupkg-core
+          path: out/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  maui:
+    name: Pushee.Maui (iOS and Android build, pack)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: 17
+      - name: Install the MAUI workload
+        run: dotnet workload install maui --source https://api.nuget.org/v3/index.json
+      - name: Pack (builds net8.0/net9.0 for iOS and Android)
+        run: >
+          dotnet pack src/Pushee.Maui/Pushee.Maui.csproj --configuration Release --output out
+          -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidSdkDirectory="$ANDROID_HOME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nupkg-maui
+          path: out/Pushee.Maui.*.nupkg
+          if-no-files-found: error
+          retention-days: 7

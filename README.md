@@ -1,5 +1,7 @@
 # Pushee for .NET MAUI
 
+[![CI](https://github.com/pusheedotio/pushee-dotnet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pusheedotio/pushee-dotnet/actions/workflows/ci.yml)
+
 Push notifications for .NET MAUI apps on iOS (APNs) and Android (FCM), talking to Pushee's device API.
 
 - `src/Pushee.Core`: the platform-independent client (netstandard2.1 / net8.0, C# 8, no dependencies). It follows the Pushee device API contract and behaves like the Expo SDK: registration on every launch, device secret, retries and backoff, identity, tags, delivery and custom events, consent mode. The Unity SDK uses the same sources.

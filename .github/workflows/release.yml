@@ -1,0 +1,126 @@
+name: Release
+
+# Releases Pushee.Core and Pushee.Maui: tests and both packages (built by ci.yml), a GitHub release
+# with the CHANGELOG section as notes, then NuGet (trusted publishing or NUGET_API_KEY).
+# A push of a version tag (v1.2.3) runs it; to release a tag that already exists, run it by
+# hand: Actions, Release, Run workflow, enter the tag. Every step is safe to run again.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release, e.g. v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+  release:
+    name: GitHub release, NuGet
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write  # NuGet trusted publishing
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check tag, version and CHANGELOG
+        id: check
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "::error::$TAG is not a version tag"; exit 1; }
+          expect() { [ "$2" = "$version" ] || { echo "::error::Tag $TAG, but $1 says '$2'"; exit 1; }; }
+          expect src/Pushee.Core/Pushee.Core.csproj "$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' src/Pushee.Core/Pushee.Core.csproj | head -n 1)"
+          expect src/Pushee.Maui/Pushee.Maui.csproj "$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' src/Pushee.Maui/Pushee.Maui.csproj | head -n 1)"
+          expect src/Pushee.Core/PusheeClient.cs "$(sed -nE 's/.*public const string SdkVersion = "([^"]+)".*/\1/p' src/Pushee.Core/PusheeClient.cs | head -n 1)"
+          top="$(sed -nE 's/^## \[?([0-9]+\.[0-9]+\.[0-9]+[^] ]*)\]?.*/\1/p' CHANGELOG.md | head -n 1)"
+          expect "the top CHANGELOG.md entry" "$top"
+          awk '/^## /{n++; if (n == 2) exit; next} n == 1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          title="Pushee for .NET $VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            pre=(); case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" \
+              --notes-file "$RUNNER_TEMP/notes.md" ${pre[@]+"${pre[@]}"}
+          fi
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: nupkg-*
+          merge-multiple: true
+          path: out
+      - name: Attach the packages to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l out
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "out/Pushee.Core.$VERSION.nupkg" "out/Pushee.Maui.$VERSION.nupkg"
+      - name: How to publish
+        id: nuget
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/pushee.maui/$VERSION/pushee.maui.nuspec")"
+          if [ "$status" = 200 ]; then
+            echo "::notice title=Already on NuGet::Pushee.Maui $VERSION is already published."
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          elif [ -n "$NUGET_API_KEY" ]; then
+            echo "mode=key" >> "$GITHUB_OUTPUT"
+          elif [ -n "$NUGET_USER" ]; then
+            echo "mode=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=NuGet publishing skipped::Pushee.Core and Pushee.Maui $VERSION were not published: set up NuGet trusted publishing and the repository variable NUGET_USER, or set the repository secret NUGET_API_KEY."
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          fi
+      - name: NuGet login (trusted publishing)
+        if: steps.nuget.outputs.mode == 'trusted'
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - uses: actions/setup-dotnet@v5
+        if: steps.nuget.outputs.mode != 'skip'
+        with:
+          dotnet-version: 9.0.x
+      - name: Publish to NuGet (Pushee.Core first, Pushee.Maui depends on it)
+        if: steps.nuget.outputs.mode != 'skip'
+        env:
+          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          for package in Pushee.Core Pushee.Maui; do
+            dotnet nuget push "out/$package.$VERSION.nupkg" --api-key "$NUGET_KEY" \
+              --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+          echo "::notice title=Published to NuGet::Pushee.Core and Pushee.Maui $VERSION (listed after NuGet's validation, usually minutes)"
