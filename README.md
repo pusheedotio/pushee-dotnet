@@ -1,0 +1,169 @@
+# Pushee for .NET MAUI
+
+Push notifications for .NET MAUI apps on iOS (APNs) and Android (FCM), talking to Pushee's device API.
+
+- `src/Pushee.Core`: the platform-independent client (netstandard2.1 / net8.0, C# 8, no dependencies). It follows the Pushee device API contract and behaves like the Expo SDK: registration on every launch, device secret, retries and backoff, identity, tags, delivery and custom events, consent mode. The Unity SDK uses the same sources.
+- `src/Pushee.Maui`: the MAUI layer (`net8.0`/`net9.0`, `-ios` and `-android`).
+- `tests/Pushee.Core.Tests`: xUnit tests of the core against the contract examples (`dotnet test tests/Pushee.Core.Tests`).
+
+> **Status:** `Pushee.Core` builds for netstandard2.1 and net8.0 and its 113 xUnit tests pass. `Pushee.Maui` builds for `net8.0-ios`, `net9.0-ios`, `net8.0-android` and `net9.0-android`. Nothing has run on a phone yet: see [Not verified yet](#not-verified-yet).
+
+## Installation
+
+Add the `Pushee.Maui` package from NuGet (it brings `Pushee.Core`):
+
+```bash
+dotnet add package Pushee.Maui
+```
+
+or in the app's `.csproj`:
+
+```xml
+<PackageReference Include="Pushee.Maui" Version="1.1.0" />
+```
+
+## Setup
+
+`MauiProgram.cs`:
+
+```csharp
+using Pushee.Maui;
+
+builder
+    .UseMauiApp<App>()
+    .UsePushee(o =>
+    {
+        o.AppKey = "pk_live_...";          // the project's public app key
+        o.RequestPermissionOnInit = true;   // or call RequestPermissionAsync() later
+        // o.ConsentRequired = true;        // send nothing until SetConsentGivenAsync(true)
+        // o.IdentityHashProvider = async externalId => await MyBackend.IdentityHashAsync(externalId);
+    });
+```
+
+The client starts when the app launches. Use `PusheeMaui.Client`, or inject `PusheeClient`. `await PusheeMaui.Initialization` surfaces configuration errors, such as a missing app key.
+
+### iOS
+
+1. **Forward the APNs token and background pushes.** MAUI has no lifecycle event for these, so add these exports to `Platforms/iOS/AppDelegate.cs`:
+
+   ```csharp
+   using Foundation;
+   using UIKit;
+   using Pushee.Maui;
+
+   [Register("AppDelegate")]
+   public class AppDelegate : MauiUIApplicationDelegate
+   {
+       protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+
+       [Export("application:didRegisterForRemoteNotificationsWithDeviceToken:")]
+       public void RegisteredForRemoteNotifications(UIApplication application, NSData deviceToken)
+           => PusheeMaui.DidRegisterForRemoteNotifications(deviceToken);
+
+       [Export("application:didFailToRegisterForRemoteNotificationsWithError:")]
+       public void FailedToRegisterForRemoteNotifications(UIApplication application, NSError error)
+           => PusheeMaui.DidFailToRegisterForRemoteNotifications(error);
+
+       // Silent (background) pushes; also add the "remote-notification" UIBackgroundModes entry to Info.plist.
+       [Export("application:didReceiveRemoteNotification:fetchCompletionHandler:")]
+       public void ReceivedRemoteNotification(UIApplication application, NSDictionary userInfo, Action<UIBackgroundFetchResult> completionHandler)
+           => PusheeMaui.DidReceiveRemoteNotification(userInfo, completionHandler);
+   }
+   ```
+
+2. **Add the entitlement.** In `Platforms/iOS/Entitlements.plist`, add `aps-environment` with the value `development`. Distribution signing turns it into `production`. Register the plist with `<CodesignEntitlements>Platforms/iOS/Entitlements.plist</CodesignEntitlements>`. On the simulator, SecureStorage also needs a `keychain-access-groups` entry (`$(AppIdentifierPrefix)your.bundle.id`).
+3. **Enable Push Notifications** for the App ID, and upload the APNs key in Pushee.
+
+The SDK sets itself as the `UNUserNotificationCenter` delegate in `FinishedLaunching`. If your app also sets a delegate, the one set last wins.
+
+It sends `apns_environment: sandbox` when the app has a development provisioning profile or runs on the simulator. Otherwise it sends production.
+
+### Android
+
+1. Put `google-services.json` in the app project and add it to the `.csproj`:
+
+   ```xml
+   <ItemGroup Condition="$(TargetFramework.Contains('-android'))">
+     <GoogleServicesJson Include="Platforms/Android/google-services.json" />
+   </ItemGroup>
+   ```
+
+2. Pushes that arrive while the app is in the background are shown by FCM. Point FCM at the SDK's channel and your icon in `Platforms/Android/AndroidManifest.xml`, inside `<application>`:
+
+   ```xml
+   <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="pushee_default" />
+   <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notification_icon" />
+   ```
+
+   The SDK creates the `pushee_default` channel the first time it shows a notification itself. That happens while the app is in the foreground, and it adds the `pushee_actions` buttons. Before then, FCM falls back to its own default channel.
+
+3. **Keep the device secret out of backups.** MAUI SecureStorage keeps it in EncryptedSharedPreferences. After a restore onto another device, the value can't be decrypted. MAUI then returns null, and the SDK generates a new secret for a token the server already knows. Exclude the file from backup in `Platforms/Android/Resources/xml/backup_rules.xml` (and in `data_extraction_rules.xml` on Android 12+):
+
+   ```xml
+   <full-backup-content>
+     <exclude domain="sharedpref" path="${applicationId}.xamarinessentials.xml" />
+   </full-backup-content>
+   ```
+
+   ```xml
+   <application android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" ... />
+   ```
+
+4. `MainActivity` should keep MAUI's default `LaunchMode = LaunchMode.SingleTop`. A tap then arrives through `OnNewIntent`, and the SDK reads its extras.
+
+The SDK declares `PusheeFirebaseMessagingService`. If your app already has a `FirebaseMessagingService`, only one of them receives messages.
+
+## API
+
+```csharp
+PusheeClient p = PusheeMaui.Client;
+
+bool enabled = await p.RequestPermissionAsync();
+string? subscriberId = p.SubscriberId;
+
+IdentityResult who = await p.LoginAsync("user-42");              // identityHash optional
+await p.LogoutAsync(removeTags: new[] { "plan" });
+
+await p.SetTagsAsync(new Dictionary<string, object?> { ["plan"] = "pro", ["seats"] = 3 });
+await p.RemoveTagsAsync(new[] { "seats" });
+
+await p.TrackEventAsync("purchase", new Dictionary<string, object?> { ["sku"] = "A-1" }, value: 9.99);
+await p.TrackNotificationEventAsync(notificationId, PusheeEventType.Clicked, action: "track");
+
+await p.SetConsentGivenAsync(true);                               // with ConsentRequired
+await p.FlushAsync();
+
+IDisposable sub = p.AddNotificationOpenedListener(e =>
+    MainThread.BeginInvokeOnMainThread(() => Navigate(e.Notification.Data["deep_link"])));
+p.AddNotificationReceivedListener(n => { /* foreground push */ });
+```
+
+- Listeners run on a **background thread**. Switch to `MainThread` before you touch the UI. Up to 20 events that arrive before a listener is attached, such as a cold-start tap, are delivered as soon as one is added.
+- Received and opened delivery events are reported automatically.
+- **Launch URL.** A tap on the notification itself (not an action button) opens its launch URL through the system (`Launcher`): http(s) in the browser or your app's universal / app link handler, any other scheme as a deep link. Unsafe URLs (`javascript:`, `data:`, `file:`, malformed) are never opened. The URL is also on `e.Notification.LaunchUrl` (on Android it stays in `Data["pushee_url"]` too). Set `OpenLaunchUrl = false` in the options to handle it yourself.
+- **Silent pushes** show nothing and reach the received listener with `n.Silent == true` (iOS needs the AppDelegate export above and the `remote-notification` background mode).
+- **Android foreground notifications** built by the SDK use the large icon (`LargeIcon`: a drawable name or an https URL, downloaded with a 5 second timeout) and the group (`Group`); once a group has more than one notification the SDK posts a summary with `GroupSummary` as its text.
+- Invalid input throws `PusheeException`, which carries a `Code` (`InvalidTags`, `InvalidEvent`, …) and `Fields`. Network failures are retried and are not thrown from the fire-and-forget calls.
+- The Live Activity methods (`EnterLiveActivityAsync`, `ExitLiveActivityAsync`, `SetPushToStartTokenAsync`, `RemovePushToStartTokenAsync`) always throw `UnsupportedPlatform`. ActivityKit has no .NET binding.
+
+## Not supported
+
+- **In-app messages.** This SDK does not fetch or show them yet (the Swift, Flutter, Expo and native Android SDKs do).
+- **iOS images and action buttons.** Both need a Notification Service Extension, which this SDK doesn't ship. Tapping the notification works.
+- **Android big-picture images.** Foreground notifications show the title, body, buttons, large icon and group, but not the image.
+
+## Not verified yet
+
+The code compiles, so the MAUI and Firebase API names it uses exist. It has not run on a device, so the following still need checking:
+
+- **MAUI behaviour at runtime:**
+  - the lifecycle events `FinishedLaunching`, `OnActivated`, `OnCreate`, `OnNewIntent` and `OnResume` firing as expected;
+  - `SecureStorage.SetAsync(..., SecAccessible)` and `Permissions.PostNotifications`.
+- **Firebase at runtime:**
+  - `FirebaseMessaging.Instance.GetToken()` and `DeleteToken()` (the 125.1.x binding marks both obsolete; they still compile);
+  - `RemoteMessage.GetNotification()`, `RemoteMessage.Data` and `OnNewToken(string)`.
+- **Package version:** Xamarin.Firebase.Messaging 125.0.1 for `net8.0-android` and 125.1.3 for `net9.0-android` (126.x supports `net10.0-android` only).
+- **Android behaviour on a device:**
+  - background-tap extras reaching `OnCreate` or `OnNewIntent`;
+  - the action-button intents;
+  - `Get(key)` on the extras `Bundle`, which is deprecated on API 33 but still works.
