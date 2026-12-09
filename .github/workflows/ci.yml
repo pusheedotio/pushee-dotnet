@@ -63,12 +63,19 @@ jobs:
         with:
           distribution: microsoft
           java-version: 17
+      - name: Use the .NET 9 SDK
+        # The runner image also has newer SDKs; the package targets net8.0/net9.0 MAUI, which build
+        # with the .NET 9 SDK and its MAUI workload.
+        run: |
+          echo '{"sdk": {"version": "9.0.100", "rollForward": "latestFeature"}}' > global.json
+          dotnet --version
       - name: Install the MAUI workload
         run: dotnet workload install maui --source https://api.nuget.org/v3/index.json
       - name: Pack (builds net8.0/net9.0 for iOS and Android)
         run: >
           dotnet pack src/Pushee.Maui/Pushee.Maui.csproj --configuration Release --output out
           -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidSdkDirectory="$ANDROID_HOME"
+          -p:CheckEolWorkloads=false
       - uses: actions/upload-artifact@v4
         with:
           name: nupkg-maui
