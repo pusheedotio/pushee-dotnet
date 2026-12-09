@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- When fetching the push token fails at launch (offline, Firebase gives up), the SDK asks for it again the next time the app comes to the foreground; before, the device stayed unregistered until a cold start.
+- Android: the notification channel is created at startup, not only when the first push arrives.
+
 ## 2.0.0
 
 - **Breaking: .NET 10 only.** `Pushee.Maui` targets `net10.0-ios` and `net10.0-android` (was `net8.0`/`net9.0`): .NET 8 and .NET 9, and MAUI on them, reached the end of support in November 2026. Apps on .NET 8 or 9 stay on 1.1.0. `Pushee.Core` targets netstandard2.1 and net10.0 (was net8.0); its API is unchanged and netstandard2.1 still covers older runtimes.

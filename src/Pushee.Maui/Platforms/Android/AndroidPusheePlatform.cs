@@ -28,6 +28,9 @@ namespace Pushee.Maui
         public AndroidPusheePlatform()
         {
             Current = this;
+            // Create the channel up front: background pushes are shown by FCM, which falls back to its own
+            // "fcm_fallback_notification_channel" while pushee_default does not exist yet.
+            EnsureChannel(App);
         }
 
         /// <summary>For <see cref="PusheeFirebaseMessagingService"/>, which Android creates on its own.</summary>

@@ -81,6 +81,38 @@ The client starts when the app launches. Use `PusheeMaui.Client`, or inject `Pus
 
 2. **Add the entitlement.** In `Platforms/iOS/Entitlements.plist`, add `aps-environment` with the value `development`. Distribution signing turns it into `production`. Register the plist with `<CodesignEntitlements>Platforms/iOS/Entitlements.plist</CodesignEntitlements>`. On the simulator, SecureStorage also needs a `keychain-access-groups` entry (`$(AppIdentifierPrefix)your.bundle.id`).
 3. **Enable Push Notifications** for the App ID, and upload the APNs key in Pushee.
+4. **Use the scene lifecycle (iOS 27 SDK).** Apps built with Xcode 27 / the iOS 27 SDK must use UIKit's scene lifecycle: the build fails with `MT7199` without it, and the app would crash at launch on iOS 27. New MAUI 10 templates already have it; for an older project, add to `Platforms/iOS/Info.plist`:
+
+   ```xml
+   <key>UIApplicationSceneManifest</key>
+   <dict>
+       <key>UIApplicationSupportsMultipleScenes</key>
+       <false/>
+       <key>UISceneConfigurations</key>
+       <dict>
+           <key>UIWindowSceneSessionRoleApplication</key>
+           <array>
+               <dict>
+                   <key>UISceneConfigurationName</key>
+                   <string>__MAUI_DEFAULT_SCENE_CONFIGURATION__</string>
+                   <key>UISceneDelegateClassName</key>
+                   <string>SceneDelegate</string>
+               </dict>
+           </array>
+       </dict>
+   </dict>
+   ```
+
+   and `Platforms/iOS/SceneDelegate.cs`:
+
+   ```csharp
+   using Foundation;
+
+   [Register("SceneDelegate")]
+   public class SceneDelegate : MauiUISceneDelegate { }
+   ```
+
+   The exports from step 1 stay on `AppDelegate`: UIKit still sends the APNs token, registration errors and background pushes to the app delegate, and still calls `FinishedLaunching`, where the SDK installs its notification delegate.
 
 The SDK sets itself as the `UNUserNotificationCenter` delegate in `FinishedLaunching`. If your app also sets a delegate, the one set last wins.
 
@@ -103,7 +135,7 @@ It sends `apns_environment: sandbox` when the app has a development provisioning
    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notification_icon" />
    ```
 
-   The SDK creates the `pushee_default` channel the first time it shows a notification itself. That happens while the app is in the foreground, and it adds the `pushee_actions` buttons. Before then, FCM falls back to its own default channel.
+   The SDK creates the `pushee_default` channel when the app starts, so pushes FCM shows in the background land in it too. Buttons (`pushee_actions`) are added when the SDK shows a notification itself, in the foreground.
 
 3. **Keep the device secret out of backups.** MAUI SecureStorage keeps it in EncryptedSharedPreferences. After a restore onto another device, the value can't be decrypted. MAUI then returns null, and the SDK generates a new secret for a token the server already knows. Exclude the file from backup in `Platforms/Android/Resources/xml/backup_rules.xml` (and in `data_extraction_rules.xml` on Android 12+):
 
