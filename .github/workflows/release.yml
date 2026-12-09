@@ -43,7 +43,7 @@ jobs:
           expect() { [ "$2" = "$version" ] || { echo "::error::Tag $TAG, but $1 says '$2'"; exit 1; }; }
           expect src/Pushee.Core/Pushee.Core.csproj "$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' src/Pushee.Core/Pushee.Core.csproj | head -n 1)"
           expect src/Pushee.Maui/Pushee.Maui.csproj "$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' src/Pushee.Maui/Pushee.Maui.csproj | head -n 1)"
-          expect src/Pushee.Core/PusheeClient.cs "$(sed -nE 's/.*public const string SdkVersion = "([^"]+)".*/\1/p' src/Pushee.Core/PusheeClient.cs | head -n 1)"
+          expect src/Pushee.Core/SdkVersion.cs "$(sed -nE 's/.*public const string SdkVersion = "([^"]+)".*/\1/p' src/Pushee.Core/SdkVersion.cs | head -n 1)"
           top="$(sed -nE 's/^## \[?([0-9]+\.[0-9]+\.[0-9]+[^] ]*)\]?.*/\1/p' CHANGELOG.md | head -n 1)"
           expect "the top CHANGELOG.md entry" "$top"
           awk '/^## /{n++; if (n == 2) exit; next} n == 1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         if: steps.nuget.outputs.mode != 'skip'
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
       - name: Publish to NuGet (Pushee.Core first, Pushee.Maui depends on it)
         if: steps.nuget.outputs.mode != 'skip'
         env:

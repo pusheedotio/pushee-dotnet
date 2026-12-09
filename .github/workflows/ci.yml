@@ -27,9 +27,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
+          dotnet-version: 10.0.x
       - name: Test
         run: dotnet test tests/Pushee.Core.Tests --configuration Release
       - name: Pack
@@ -49,31 +47,27 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-java@v5
         with:
           distribution: microsoft
           java-version: 17
-      - name: Use the .NET 9 SDK
-        # The runner image also has newer SDKs; the package targets net8.0/net9.0 MAUI, which build
-        # with the .NET 9 SDK and its MAUI workload.
+      - name: Use the .NET 10 SDK and workload set the package was first built with
+        # The runner image may have other SDKs; pin the one used for the first build (2026-12-09):
+        # SDK 10.0.405, workload set 10.0.405.1 (MAUI 10.0.110, .NET for Android 36.1, .NET for iOS 26.0).
         run: |
-          echo '{"sdk": {"version": "9.0.100", "rollForward": "latestFeature"}}' > global.json
+          echo '{"sdk": {"version": "10.0.405", "rollForward": "latestPatch"}}' > global.json
           dotnet --version
-      - name: Install the MAUI workload
-        run: dotnet workload install maui --source https://api.nuget.org/v3/index.json
-      - name: Android platforms the target frameworks need (API 34 and 35)
-        run: |
-          for tfm in net8.0-android net9.0-android; do
-            dotnet build src/Pushee.Maui/Pushee.Maui.csproj -t:InstallAndroidDependencies -f "$tfm" \
-              -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=True \
-              -p:CheckEolWorkloads=false
-          done
-      - name: Pack (builds net8.0/net9.0 for iOS and Android)
+      - name: Install the MAUI workloads
+        run: dotnet workload install maui-ios maui-android --version 10.0.405.1 --source https://api.nuget.org/v3/index.json
+      - name: Android platform the target framework needs (API 36)
+        run: >
+          dotnet build src/Pushee.Maui/Pushee.Maui.csproj -t:InstallAndroidDependencies -f net10.0-android
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=True
+      - name: Pack (builds net10.0 for iOS and Android)
         run: >
           dotnet pack src/Pushee.Maui/Pushee.Maui.csproj --configuration Release --output out
           -p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidSdkDirectory="$ANDROID_HOME"
-          -p:CheckEolWorkloads=false
       - uses: actions/upload-artifact@v4
         with:
           name: nupkg-maui

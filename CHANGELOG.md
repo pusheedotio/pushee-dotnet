@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0
+
+- **Breaking: .NET 10 only.** `Pushee.Maui` targets `net10.0-ios` and `net10.0-android` (was `net8.0`/`net9.0`): .NET 8 and .NET 9, and MAUI on them, reached the end of support in November 2026. Apps on .NET 8 or 9 stay on 1.1.0. `Pushee.Core` targets netstandard2.1 and net10.0 (was net8.0); its API is unchanged and netstandard2.1 still covers older runtimes.
+- **Breaking: Android API level 24 or higher** (was 21), the minimum of Firebase Messaging 25.
+- Android: Xamarin.Firebase.Messaging 126.0.1, and the AndroidX packages it needs (`Lifecycle.LiveData`, `Lifecycle.Process` 2.11.0.1, `Collection.Ktx` 1.7.0, `Fragment.Ktx` 1.9.1) referenced directly, so an app that references `Microsoft.Maui.Controls` 10 restores without NU1107.
+- `sdk_version` is `2.0.0`. `PusheeClient.SdkVersion` now lives in `SdkVersion.cs` (each package that shares the core sources keeps its own).
+
 ## 1.1.0
 
 - Launch URL: a tap on the notification itself (not an action button) opens `pushee.url` / `pushee_url` through the system (`Launcher`): http(s) in the browser or the app's universal / app link handler, other schemes as deep links. Unsafe URLs (`javascript:`, `data:`, `file:`, `vbscript:`, `content:`, malformed, http(s) with credentials) are refused and logged without the URL. The `clicked` event is reported as before.

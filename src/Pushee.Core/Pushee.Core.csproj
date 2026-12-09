@@ -2,12 +2,12 @@
 
   <!--
     Platform-independent Pushee client: every wire rule of docs/sdk-contract.md lives here.
-    The same .cs files are copied verbatim into the Unity package (sdks/unity/Runtime/Core), so the
+    The same .cs files (except SdkVersion.cs, per package) are copied verbatim into the Unity package (sdks/unity/Runtime/Core), so the
     sources stay at C# 8 (Unity 2021.3 LTS) and use nothing outside netstandard2.1. No package
     dependencies: JSON, backoff and validation are implemented here.
   -->
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.1;net8.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
     <LangVersion>8.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -18,7 +18,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <PackageId>Pushee.Core</PackageId>
-    <Version>1.1.0</Version>
+    <Version>2.0.0</Version>
     <Description>Platform-independent core of the Pushee push notification SDK (registration, identity, tags, events, offline queue).</Description>
     <PackageTags>pushee;push;notifications;apns;fcm</PackageTags>
     <Authors>Pixel &amp; Process UG (haftungsbeschränkt)</Authors>

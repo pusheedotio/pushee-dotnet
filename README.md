@@ -4,11 +4,17 @@
 
 Push notifications for .NET MAUI apps on iOS (APNs) and Android (FCM), talking to Pushee's device API.
 
-- `src/Pushee.Core`: the platform-independent client (netstandard2.1 / net8.0, C# 8, no dependencies). It follows the Pushee device API contract and behaves like the Expo SDK: registration on every launch, device secret, retries and backoff, identity, tags, delivery and custom events, consent mode. The Unity SDK uses the same sources.
-- `src/Pushee.Maui`: the MAUI layer (`net8.0`/`net9.0`, `-ios` and `-android`).
+- `src/Pushee.Core`: the platform-independent client (netstandard2.1 / net10.0, C# 8, no dependencies). It follows the Pushee device API contract and behaves like the Expo SDK: registration on every launch, device secret, retries and backoff, identity, tags, delivery and custom events, consent mode. The Unity SDK uses the same sources.
+- `src/Pushee.Maui`: the MAUI layer (`net10.0-ios` and `net10.0-android`).
 - `tests/Pushee.Core.Tests`: xUnit tests of the core against the contract examples (`dotnet test tests/Pushee.Core.Tests`).
 
-> **Status:** `Pushee.Core` builds for netstandard2.1 and net8.0 and its 113 xUnit tests pass. `Pushee.Maui` builds for `net8.0-ios`, `net9.0-ios`, `net8.0-android` and `net9.0-android`. Nothing has run on a phone yet: see [Not verified yet](#not-verified-yet).
+> **Status:** `Pushee.Core` builds for netstandard2.1 and net10.0 and its 169 xUnit tests pass. `Pushee.Maui` builds for `net10.0-ios` and `net10.0-android`, and a new MAUI app that references the package builds for Android and the iOS simulator. Nothing has run on a phone yet: see [Not verified yet](#not-verified-yet).
+
+## Requirements
+
+- **.NET 10** (LTS) with the MAUI workload (`dotnet workload install maui`, or `maui-ios` and `maui-android`); the app targets `net10.0-ios` and/or `net10.0-android`. .NET 8 and .NET 9 reached the end of support in November 2026, and so did MAUI on them: version 1.x of this package was the last for `net8.0`/`net9.0` apps.
+- **iOS:** the Xcode version the installed .NET for iOS workload asks for.
+- **Android:** minimum API level 24 (`<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>` for android in the app's `.csproj`), which Firebase Messaging 25 requires. JDK 17 and the Android SDK as for any MAUI app.
 
 ## Installation
 
@@ -21,7 +27,7 @@ dotnet add package Pushee.Maui
 or in the app's `.csproj`:
 
 ```xml
-<PackageReference Include="Pushee.Maui" Version="1.1.0" />
+<PackageReference Include="Pushee.Maui" Version="2.0.0" />
 ```
 
 ## Setup
@@ -162,9 +168,9 @@ The code compiles, so the MAUI and Firebase API names it uses exist. It has not 
   - the lifecycle events `FinishedLaunching`, `OnActivated`, `OnCreate`, `OnNewIntent` and `OnResume` firing as expected;
   - `SecureStorage.SetAsync(..., SecAccessible)` and `Permissions.PostNotifications`.
 - **Firebase at runtime:**
-  - `FirebaseMessaging.Instance.GetToken()` and `DeleteToken()` (the 125.1.x binding marks both obsolete; they still compile);
+  - `FirebaseMessaging.Instance.GetToken()` and `DeleteToken()` (the 126.x binding marks both obsolete without a replacement; they still compile);
   - `RemoteMessage.GetNotification()`, `RemoteMessage.Data` and `OnNewToken(string)`.
-- **Package version:** Xamarin.Firebase.Messaging 125.0.1 for `net8.0-android` and 125.1.3 for `net9.0-android` (126.x supports `net10.0-android` only).
+- **Package versions:** Xamarin.Firebase.Messaging 126.0.1, with the AndroidX packages it needs raised above MAUI 10's pins (`Lifecycle.LiveData` and `Lifecycle.Process` 2.11.0.1, `Collection.Ktx` 1.7.0, `Fragment.Ktx` 1.9.1). Without those an app that references `Microsoft.Maui.Controls` fails restore with NU1107. If your app pins any of them lower, raise it to these versions.
 - **Android behaviour on a device:**
   - background-tap extras reaching `OnCreate` or `OnNewIntent`;
   - the action-button intents;
