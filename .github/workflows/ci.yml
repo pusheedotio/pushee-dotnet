@@ -71,6 +71,13 @@ jobs:
           dotnet --version
       - name: Install the MAUI workload
         run: dotnet workload install maui --source https://api.nuget.org/v3/index.json
+      - name: Android platforms the target frameworks need (API 34 and 35)
+        run: |
+          for tfm in net8.0-android net9.0-android; do
+            dotnet build src/Pushee.Maui/Pushee.Maui.csproj -t:InstallAndroidDependencies -f "$tfm" \
+              -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=True \
+              -p:CheckEolWorkloads=false
+          done
       - name: Pack (builds net8.0/net9.0 for iOS and Android)
         run: >
           dotnet pack src/Pushee.Maui/Pushee.Maui.csproj --configuration Release --output out
