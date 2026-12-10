@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2
+
+- Tests run on Microsoft.NET.Test.Sdk 18.13 and xunit.runner.visualstudio 4.0. The packages' own dependencies are unchanged (Xamarin.Firebase.Messaging 126.0.1 and the AndroidX packages were already current).
+
 ## 2.0.1
 
 - When fetching the push token fails at launch (offline, Firebase gives up), the SDK asks for it again the next time the app comes to the foreground; before, the device stayed unregistered until a cold start.

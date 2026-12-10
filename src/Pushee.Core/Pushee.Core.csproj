@@ -18,7 +18,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <PackageId>Pushee.Core</PackageId>
-    <Version>2.0.1</Version>
+    <Version>2.0.2</Version>
     <Description>Platform-independent core of the Pushee push notification SDK (registration, identity, tags, events, offline queue).</Description>
     <PackageTags>pushee;push;notifications;apns;fcm</PackageTags>
     <Authors>Pixel &amp; Process UG (haftungsbeschränkt)</Authors>

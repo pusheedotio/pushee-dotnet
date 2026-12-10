@@ -190,9 +190,9 @@ namespace Pushee.Tests
     public class ContractSyncTests
     {
         /// <summary>
-        /// contract-examples.json must equal the example blocks of docs/sdk-contract.md. Refresh it from
-        /// the Expo SDK's copy (`UPDATE_CONTRACT_FIXTURES=1 npm test` in sdks/react-native-expo, then copy
-        /// the file). Outside the monorepo (no docs/) there is nothing to compare with.
+        /// contract-examples.json must equal the example blocks of docs/sdk-contract.md. Refresh every
+        /// SDK's copy from the canonical fixtures with `node sdks/contract/sync.mjs` in the monorepo.
+        /// Outside the monorepo (no docs/) there is nothing to compare with.
         /// </summary>
         [Fact]
         public void TheFixtureEqualsTheExampleBlocksOfTheContract()
