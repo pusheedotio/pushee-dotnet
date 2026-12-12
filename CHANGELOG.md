@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0
+
+- Tags: when the project declared a type for a tag key and a value does not fit it, the server leaves that tag out and applies the others. The SDK now logs the left-out keys (never the values) at warning level; `SetTagsAsync` still completes with the device's tag set and does not fail.
+
 ## 2.0.2
 
 - Tests run on Microsoft.NET.Test.Sdk 18.13 and xunit.runner.visualstudio 4.0. The packages' own dependencies are unchanged (Xamarin.Firebase.Messaging 126.0.1 and the AndroidX packages were already current).

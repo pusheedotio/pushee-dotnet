@@ -147,6 +147,23 @@ namespace Pushee.Tests
         }
 
         [Fact]
+        public async Task RejectedTagsAreLoggedAsAWarningAndTheCallSucceeds()
+        {
+            Rig r = Rig.Create();
+            await r.InitAsync();
+            r.Server.Once(TagsPath, new Reply(200, new Dictionary<string, object?>
+            {
+                ["tags"] = Tags("plan", "pro"),
+                ["rejected_tags"] = new List<object?> { "level", "birthday" },
+            }));
+            var changes = new Dictionary<string, object?> { ["plan"] = "pro", ["level"] = "high", ["birthday"] = "soon" };
+            JsonAssert.Equal(Tags("plan", "pro"), await r.Client.SetTagsAsync(changes));
+            var warning = Assert.Single(r.Logs.Lines, l => l.Level == PusheeLogLevel.Warn && l.Message.Contains("Tags left out"));
+            Assert.Contains("birthday, level", warning.Message);
+            Assert.DoesNotContain("high", warning.Message);
+        }
+
+        [Fact]
         public async Task A401ReRegistersWithTheSameTokenAndSecretThenRetriesOnce()
         {
             Rig r = Rig.Create();
